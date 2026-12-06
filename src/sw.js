@@ -1,4 +1,5 @@
-/* Network first, so updates arrive when online; the cached page is the offline fallback. */
+/* Network first, so updates arrive when online; the cached page is the offline fallback.
+   Cache storage is shared by every app on sathyanarayanan-2001.github.io, so only day-ledger- caches are ever deleted. */
 const CACHE = 'day-ledger-__VERSION__';
 const ROOT = new URL('./', location).pathname;
 
@@ -9,7 +10,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('day-ledger-') && k !== CACHE).map(k => caches.delete(k))))
     .then(() => clients.claim()));
 });
 

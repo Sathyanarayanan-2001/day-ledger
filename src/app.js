@@ -30,6 +30,7 @@ async function commit(opts = {}) {
   try { await Store.set('state', S.data); } catch { toast('Could not save on this device. Export a backup from Settings.'); }
   if (!opts.silent) Sync.changed();
   render();
+  suiteStatus();
 }
 const put = (t, r) => { r.u = Date.now(); S.data[t][r.id] = r; return r; };
 const rm = (t, id) => { const r = S.data[t][id]; if (r) { S.data[t][id] = { id, del: true, u: Date.now() }; } };
@@ -856,14 +857,41 @@ document.addEventListener('change', e => {
   if (ds.pomo) { const p = lsGet('pomo', { focus: 25, brk: 5, long: 15 }); p[ds.pomo] = Math.max(1, +t.value || 1); lsSet('pomo', p); }
   if (t.id === 'pomoLog') lsSet('pomoLog', t.checked);
 });
+/* ---------- suite: Hub status line, ?add= launches, focus (hub backlog DL-2, DL-3, DL-7) ---------- */
+function suiteStatus() {
+  const st = dayStats(today());
+  window.Suite?.status('day-ledger', { line: st.total ? `${fmtMins(st.total)} logged today` : 'Nothing logged today yet', tone: st.total ? 'ok' : 'due', href: '#log' });
+}
+function focusQuick() {
+  const q = $('#quickIn'); if (!q) return;
+  q.focus(); q.setSelectionRange(q.value.length, q.value.length);
+}
+/* Only the Hub's own Enter carries a valid one-time token, so only then is the entry saved straight away.
+   Any other link (a bookmark, another site) fills the quick-log box and waits for Enter. */
+function suiteLaunch({ kind, text, trusted }) {
+  if (kind !== 'add' && kind !== 'share') return;
+  UI.date = today(); UI.quick = text;
+  if (trusted) quickSubmit(today());
+  else toast('Check the entry, then press Enter to log it');
+  if (UI.page !== 'log') location.hash = 'log'; else { render(); if (!trusted) focusQuick(); }
+}
 function route() {
   if (!location.hash && !lsGet('seenGuide', false) && !live('logs').length) { lsSet('seenGuide', true); location.replace('#guide'); return; }
   const [h, day] = location.hash.slice(1).split('/');
   /* Reminders open #log/today or #log/yesterday; a date such as #log/2026-11-18 works too. */
   if (h === 'log' && day) { UI.date = day === 'yesterday' ? addDays(today(), -1) : /^\d{4}-\d\d-\d\d$/.test(day) ? day : today(); history.replaceState(null, '', '#log'); }
   UI.page = PAGES.some(p => p[0] === h) ? h : 'home'; render(); window.scrollTo(0, 0);
+  /* The Log page opens ready to type on a PC; on a phone that would pop the keyboard, so only when text is waiting. */
+  if (UI.page === 'log' && (UI.quick || matchMedia('(pointer: fine)').matches)) focusQuick();
 }
 addEventListener('hashchange', route);
+/* "n" from any page (outside a text box or dialog) jumps to the quick-log box. */
+addEventListener('keydown', e => {
+  if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (document.activeElement?.matches('input,textarea,select,[contenteditable],[contenteditable] *') || $('dialog[open]')) return;
+  e.preventDefault();
+  if (UI.page !== 'log') location.hash = 'log'; else focusQuick();
+});
 let rzT, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rzT); rzT = setTimeout(() => { if (!document.activeElement?.matches('input,textarea,select')) render(); }, 200); });
 
 async function boot() {
@@ -873,6 +901,9 @@ async function boot() {
   setTheme(lsGet('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   try { await Store.open(); const d = await Store.get('state'); if (d) { S.data = mergeData(emptyData(), d).data; S.v++; } } catch { toast('This browser is blocking storage. Entries will not be kept.'); }
   route(); Timer.paint(); setInterval(() => Timer.tick(), 1000);
+  window.Suite?.installPalette();
+  window.Suite?.takeLaunch('day-ledger', suiteLaunch);
+  suiteStatus();
   setInterval(() => { if (UI.page === 'home' && !document.activeElement?.matches('input')) { const n = $('.strip .now'); if (n) { const x = new Date(); n.style.left = ((x.getHours() * 60 + x.getMinutes()) / 14.4) + '%'; } } }, 60000);
   await Sync.start().catch(e => Sync.fail(e));
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
