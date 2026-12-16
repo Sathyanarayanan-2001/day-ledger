@@ -1,6 +1,6 @@
 // End-to-end checks in a real browser. Run with: npm test
 import assert from 'node:assert/strict';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 
@@ -215,6 +215,63 @@ for (const h of ['home', 'dash', 'log', 'plan', 'ledger', 'settings', 'guide']) 
     await mp.screenshot({ path: `${OUT}/phone-${h}.png`, fullPage: true });
   });
 }
+
+/* ---------- suite (Hub) contract ---------- */
+const liveLogs = title => page.evaluate(t => Object.values(TT.S.data.logs).filter(l => !l.del && l.title === t).map(l => [l.start, l.mins]), title);
+await test('suite: a link without the Hub token fills the box and saves nothing', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(URL + '?add=' + encodeURIComponent('2-3:30 Suite link test') + '#log');
+  await page.waitForSelector('#quickIn');
+  await page.waitForTimeout(300);
+  assert.equal(await page.inputValue('#quickIn'), '2-3:30 Suite link test');
+  assert.equal(await page.evaluate(() => location.search), '');
+  assert.deepEqual(await liveLogs('Suite link test'), []);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'quickIn');
+});
+await test('suite: the Hub token saves straight away, and a reload does not repeat it', async () => {
+  const n = await page.evaluate(() => Suite.issueNonce());
+  // 23:00-23:30 is clear of the entries earlier tests made today, so no clash dialog opens.
+  await page.goto(URL + '?add=' + encodeURIComponent('23:00-23:30 Suite token test') + '&n=' + n + '#log');
+  await page.waitForFunction(() => /Logged 30m/.test(document.querySelector('#toast')?.textContent || ''));
+  assert.deepEqual(await liveLogs('Suite token test'), [['23:00', 30]]); // stored as clock time
+  await page.reload();
+  await page.waitForTimeout(400);
+  assert.deepEqual(await liveLogs('Suite token test'), [['23:00', 30]]);
+});
+await test('suite: a used or wrong token does not save', async () => {
+  await page.goto(URL + '?add=' + encodeURIComponent('15m Suite stale token') + '&n=' + '0'.repeat(32) + '#log');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await liveLogs('Suite stale token'), []);
+  assert.equal(await page.inputValue('#quickIn'), '15m Suite stale token');
+});
+await test('suite: Ctrl+K logs in place without leaving the app', async () => {
+  await page.goto(URL + '#home');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Control+K');
+  await page.waitForSelector('#suite-palette-list li');
+  await page.keyboard.type('standup 15m');
+  assert.equal(await page.textContent('#suite-palette-list li span'), 'Log in Day ledger');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await liveLogs('standup'), [[null, 15]]);
+  assert.equal(await page.evaluate(() => location.pathname), '/');
+});
+await test('suite: "n" jumps to the quick-log box', async () => {
+  await page.goto(URL + '#dash');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('n');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => [location.hash, document.activeElement.id].join(' ')), '#log quickIn');
+});
+await test('suite: the Hub status line is written after saving', async () => {
+  const s = await page.evaluate(() => JSON.parse(localStorage.getItem('suite:v1:status:day-ledger')));
+  assert.match(s.line, /logged today$/);
+  assert.deepEqual([s.v, s.href, s.tone], [1, '#log', 'ok']);
+});
+await test('suite: the service worker deletes only its own caches, and the page has a CSP', async () => {
+  assert.match(readFileSync('dist/sw.js', 'utf8'), /k\.startsWith\('day-ledger-'\) && k !== CACHE/);
+  assert.match(await page.getAttribute('meta[http-equiv="Content-Security-Policy"]', 'content'), /default-src 'none'.*connect-src 'self'/);
+});
 
 await test('no page errors', async () => assert.deepEqual(errors, []));
 await browser.close();

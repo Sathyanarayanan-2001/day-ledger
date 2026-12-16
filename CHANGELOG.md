@@ -2,6 +2,24 @@
 
 Notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-06
+
+### Added
+
+- Works with the Hub: Ctrl+K opens a command box in Day ledger and every connected app. Typing `standup 15m` and Enter logs it here; an amount or a YouTube link goes to the right app.
+- `?add=<text>` launches. Text sent from the Hub's own Enter is logged at once, with Undo. Any other link only fills the quick-log box and waits for Enter, so another site cannot add entries.
+- Press `n` on any page to jump to the quick-log box. On a PC the box is ready to type when the Log page opens.
+- A one-line status for the Hub (`suite:v1:status:day-ledger`), such as "1h 30m logged today".
+- Install shortcuts: Log time and Fill yesterday. An open window is reused instead of opening a second one.
+
+### Fixed
+
+- Updating Day ledger no longer deletes the offline copies of the other apps on sathyanarayanan-2001.github.io. The service worker now deletes only its own `day-ledger-` caches.
+
+### Security
+
+- The page now has a Content-Security-Policy, as the other apps do: no outside scripts, and network requests only to its own site.
+
 ## [1.2.0] - 2026-11-19
 
 ### Added

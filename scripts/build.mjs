@@ -22,7 +22,7 @@ const vendor = [
   'jspdf-autotable/dist/jspdf.plugin.autotable.min.js',
 ].map(mod).join('\n</script>\n<script>\n');
 
-const app = ['core.js', 'sync.js', 'app.js'].map(f => read('src', f)).join('\n');
+const app = ['suite-client.js', 'core.js', 'sync.js', 'app.js'].map(f => read('src', f)).join('\n');
 
 // Function replacers stop "$" sequences in the libraries being read as patterns.
 const html = read('src/index.html')
